@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>BEEBO 3D: Crise no Multiverso</title>
+    <style>
+        body { margin: 0; outline: none; background: #000; overflow: hidden; }
+        #ui { position: absolute; top: 20px; left: 20px; color: white; font-family: sans-serif; pointer-events: none; }
+        .instrucoes { position: absolute; bottom: 20px; width: 100%; text-align: center; color: white; font-family: sans-serif; }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <h1>Peças: <span id="placar">0</span>/3</h1>
+    </div>
+    <div class="instrucoes">Use WASD para mover a Kate | Fuja do Beebo!</div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+        // --- 1. CONFIGURAÇÃO DA CENA ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x050505);
+        scene.fog = new THREE.Fog(0x050505, 1, 15); // Neblina para dar medo
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        // --- 2. ILUMINAÇÃO ---
+        const luzAmbiente = new THREE.AmbientLight(0x404040, 2); 
+        scene.add(luzAmbiente);
+
+        const luzLanterna = new THREE.SpotLight(0xffffff, 10);
+        luzLanterna.position.set(0, 5, 0);
+        luzLanterna.castShadow = true;
+        scene.add(luzLanterna);
+
+        // --- 3. CHÃO ---
+        const floorGeo = new THREE.PlaneGeometry(50, 50);
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0x222222 });
+        const floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        // --- 4. CARREGAMENTO DE MODELOS ---
+        const loader = new GLTFLoader();
+        let kate, beebo;
+        let pecasColetadas = 0;
+
+        // Carregar Kate
+        loader.load('kate.glb', (gltf) => {
+            kate = gltf.scene;
+            kate.scale.set(1, 1, 1);
+            kate.traverse(n => { if(n.isMesh) n.castShadow = true; });
+            scene.add(kate);
+        }, undefined, (error) => console.error("Faltando arquivo kate.glb"));
+
+        // Carregar Beebo
+        loader.load('beebo.glb', (gltf) => {
+            beebo = gltf.scene;
+            beebo.position.set(10, 0, 10);
+            beebo.scale.set(1.5, 1.5, 1.5);
+            scene.add(beebo);
+        }, undefined, (error) => console.error("Faltando arquivo beebo.glb"));
+
+        // --- 5. CONTROLES E MOVIMENTO ---
+        const teclas = {};
+        window.addEventListener('keydown', (e) => teclas[e.code] = true);
+        window.addEventListener('keyup', (e) => teclas[e.code] = false);
+
+        function update() {
+            if (kate) {
+                const speed = 0.1;
+                if (teclas['KeyW']) kate.position.z -= speed;
+                if (teclas['KeyS']) kate.position.z += speed;
+                if (teclas['KeyA']) kate.position.x -= speed;
+                if (teclas['KeyD']) kate.position.x += speed;
+
+                // Lanterna segue a Kate
+                luzLanterna.position.set(kate.position.x, 5, kate.position.z);
+                luzLanterna.target = kate;
+
+                // Câmera segue a Kate (Terceira pessoa)
+                camera.position.set(kate.position.x, kate.position.y + 4, kate.position.z + 6);
+                camera.lookAt(kate.position);
+            }
+
+            if (beebo && kate) {
+                // Inteligência do Beebo (Perseguição)
+                const direcao = new THREE.Vector3();
+                direcao.subVectors(kate.position, beebo.position).normalize();
+                beebo.position.addScaledVector(direcao, 0.03);
+                beebo.lookAt(kate.position);
+
+                // Checar colisão (Jumpscare)
+                if (beebo.position.distanceTo(kate.position) < 1.2) {
+                    alert("O BEEBO TE PEGOU! ELE AMA VOCÊ!");
+                    location.reload();
+                }
+            }
+        }
+
+        // --- 6. LOOP DE RENDERIZAÇÃO ---
+        function animate() {
+            requestAnimationFrame(animate);
+            update();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
